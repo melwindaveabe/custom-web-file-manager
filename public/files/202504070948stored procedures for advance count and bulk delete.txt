@@ -1,0 +1,269 @@
+DELIMITER $$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `AdvanceCountInhouse1D`(IN `barcodes` LONGTEXT, IN `datetimev` VARCHAR(50), IN `_user_id` VARCHAR(50), IN `_loc` VARCHAR(50), IN `hostname` VARCHAR(50), IN `total` INT, OUT `uploaded` INT)
+BEGIN
+    CREATE TEMPORARY TABLE IF NOT EXISTS temp_barcodes (barcode VARCHAR(50));
+
+    INSERT INTO temp_barcodes (barcode)
+    SELECT TRIM(SUBSTRING_INDEX(SUBSTRING_INDEX(barcodes, '|', numbers.n), '|', -1))
+    FROM (
+        SELECT 1 + units.i + tens.i + hundreds.i AS n 
+        FROM 
+            (SELECT 0 i UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 
+             UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) units,
+            (SELECT 0 i UNION SELECT 10 UNION SELECT 20 UNION SELECT 30 UNION SELECT 40 
+             UNION SELECT 50 UNION SELECT 60 UNION SELECT 70 UNION SELECT 80 UNION SELECT 90) tens,
+            (SELECT 0 i UNION SELECT 100 UNION SELECT 200 UNION SELECT 300 UNION SELECT 400 
+             UNION SELECT 500 UNION SELECT 600 UNION SELECT 700 UNION SELECT 800 UNION SELECT 900) hundreds
+        ORDER BY n
+    ) numbers
+    WHERE n <= total;
+
+    CREATE TEMPORARY TABLE temp_new_barcodes AS
+    SELECT b.barcode, datetimev, p.id AS product_id, _user_id
+    FROM temp_barcodes b
+    INNER JOIN products p ON p.loc='inhouse' AND ((b.barcode LIKE CONCAT(p.sku, '%') AND (SELECT COUNT(*) FROM inhouses WHERE `code` = b.barcode) < 30) OR p.opc=b.barcode)
+    LEFT JOIN inhouses i ON i.code = b.barcode
+    WHERE i.code IS NULL;
+    
+    INSERT IGNORE INTO inhouses (code, datetime, product_id, user_id)
+    SELECT barcode, datetimev, product_id, _user_id FROM temp_new_barcodes;
+
+    INSERT IGNORE INTO `logs` (`datetime`, `substrate`, `user_id`, `count`, `hostname`, `module`) 
+    SELECT datetimev, t.barcode, _user_id, COUNT(*), hostname, 'advance' FROM temp_new_barcodes t GROUP BY t.barcode;
+    
+    SELECT COUNT(*) INTO uploaded FROM temp_new_barcodes;
+    
+    DROP TEMPORARY TABLE IF EXISTS temp_barcodes;
+    DROP TEMPORARY TABLE IF EXISTS temp_new_barcodes;
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `AdvanceCountInhouse2D`(IN `barcodes` LONGTEXT, IN `datetimev` VARCHAR(50), IN `_user_id` VARCHAR(50), IN `_loc` VARCHAR(50), IN `hostname` VARCHAR(50), IN `total` INT, OUT `uploaded` INT)
+BEGIN
+    CREATE TEMPORARY TABLE IF NOT EXISTS temp_barcodes (barcode VARCHAR(200));
+
+    INSERT INTO temp_barcodes (barcode)
+    SELECT TRIM(SUBSTRING_INDEX(SUBSTRING_INDEX(barcodes, '|', numbers.n), '|', -1))
+    FROM (
+        SELECT 1 + units.i + tens.i + hundreds.i AS n 
+        FROM 
+            (SELECT 0 i UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 
+             UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) units,
+            (SELECT 0 i UNION SELECT 10 UNION SELECT 20 UNION SELECT 30 UNION SELECT 40 
+             UNION SELECT 50 UNION SELECT 60 UNION SELECT 70 UNION SELECT 80 UNION SELECT 90) tens,
+            (SELECT 0 i UNION SELECT 100 UNION SELECT 200 UNION SELECT 300 UNION SELECT 400 
+             UNION SELECT 500 UNION SELECT 600 UNION SELECT 700 UNION SELECT 800 UNION SELECT 900) hundreds
+        ORDER BY n
+    ) numbers
+    WHERE n <= total;
+    
+    CREATE TEMPORARY TABLE temp_new_barcodes AS
+    SELECT b.barcode, datetimev, p.id AS product_id, _user_id
+    FROM temp_barcodes b
+    INNER JOIN products p ON p.loc='inhouse' AND b.barcode LIKE CONCAT(p.opc, '%')
+    LEFT JOIN inhouses i ON i.code = b.barcode
+    WHERE i.code IS NULL;
+    
+    INSERT INTO inhouses (code, datetime, product_id, user_id)
+    SELECT barcode, datetimev, product_id, _user_id FROM temp_new_barcodes;
+
+    INSERT INTO `logs` (`datetime`, `substrate`, `user_id`, `count`, `hostname`, `module`) 
+    SELECT datetimev, barcode, _user_id, 1, hostname, 'advance' FROM temp_new_barcodes;
+    
+    SELECT COUNT(*) INTO uploaded FROM temp_new_barcodes;
+    
+    DROP TEMPORARY TABLE IF EXISTS temp_barcodes;
+    DROP TEMPORARY TABLE IF EXISTS temp_new_barcodes;
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `AdvanceCountPurchase1D`(IN `barcodes` LONGTEXT, IN `datetimev` VARCHAR(50), IN `_user_id` VARCHAR(50), IN `_loc` VARCHAR(50), IN `hostname` VARCHAR(50), IN `total` INT, OUT `uploaded` INT)
+BEGIN
+    CREATE TEMPORARY TABLE IF NOT EXISTS temp_barcodes (barcode VARCHAR(50));
+
+    INSERT INTO temp_barcodes (barcode)
+    SELECT TRIM(SUBSTRING_INDEX(SUBSTRING_INDEX(barcodes, ',', numbers.n), ',', -1))
+    FROM (
+        SELECT 1 + units.i + tens.i + hundreds.i AS n 
+        FROM 
+            (SELECT 0 i UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 
+             UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) units,
+            (SELECT 0 i UNION SELECT 10 UNION SELECT 20 UNION SELECT 30 UNION SELECT 40 
+             UNION SELECT 50 UNION SELECT 60 UNION SELECT 70 UNION SELECT 80 UNION SELECT 90) tens,
+            (SELECT 0 i UNION SELECT 100 UNION SELECT 200 UNION SELECT 300 UNION SELECT 400 
+             UNION SELECT 500 UNION SELECT 600 UNION SELECT 700 UNION SELECT 800 UNION SELECT 900) hundreds
+        ORDER BY n
+    ) numbers
+    WHERE n <= total;
+    
+	CREATE TEMPORARY TABLE temp_new_barcodes AS
+    SELECT b.barcode, datetimev, p.id AS product_id, _user_id
+    FROM temp_barcodes b
+    INNER JOIN products p ON p.loc=_loc AND (b.barcode LIKE CONCAT(p.sku, '%') OR p.opc=b.barcode)
+    LEFT JOIN purchases i ON i.code = b.barcode
+    WHERE i.code IS NULL;
+    
+    INSERT IGNORE INTO purchases (code, datetime, product_id, user_id)
+    SELECT barcode, datetimev, product_id, _user_id FROM temp_new_barcodes;
+
+    INSERT IGNORE INTO `logs` (`datetime`, `substrate`, `user_id`, `count`, `hostname`, `module`) 
+    SELECT datetimev, t.barcode, _user_id, COUNT(*), hostname, 'advance' FROM temp_new_barcodes t GROUP BY t.barcode;
+    
+    SELECT COUNT(*) INTO uploaded FROM temp_new_barcodes;
+    
+    DROP TEMPORARY TABLE IF EXISTS temp_barcodes;
+    DROP TEMPORARY TABLE IF EXISTS temp_new_barcodes;
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `AdvanceCountPurchase2D`(IN `barcodes` LONGTEXT, IN `datetimev` VARCHAR(50), IN `_user_id` VARCHAR(50), IN `_loc` VARCHAR(50), IN `hostname` VARCHAR(50), IN `total` INT, OUT `uploaded` INT)
+BEGIN
+    CREATE TEMPORARY TABLE IF NOT EXISTS temp_barcodes (barcode VARCHAR(200));
+
+    INSERT INTO temp_barcodes (barcode)
+    SELECT TRIM(SUBSTRING_INDEX(SUBSTRING_INDEX(barcodes, '|', numbers.n), '|', -1))
+    FROM (
+        SELECT 1 + units.i + tens.i + hundreds.i AS n 
+        FROM 
+            (SELECT 0 i UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 
+             UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) units,
+            (SELECT 0 i UNION SELECT 10 UNION SELECT 20 UNION SELECT 30 UNION SELECT 40 
+             UNION SELECT 50 UNION SELECT 60 UNION SELECT 70 UNION SELECT 80 UNION SELECT 90) tens,
+            (SELECT 0 i UNION SELECT 100 UNION SELECT 200 UNION SELECT 300 UNION SELECT 400 
+             UNION SELECT 500 UNION SELECT 600 UNION SELECT 700 UNION SELECT 800 UNION SELECT 900) hundreds
+        ORDER BY n
+    ) numbers
+    WHERE n <= total;
+
+    CREATE TEMPORARY TABLE temp_new_barcodes AS
+    SELECT b.barcode, datetimev, p.id AS product_id, _user_id
+    FROM temp_barcodes b
+    INNER JOIN products p ON p.loc=_loc AND b.barcode LIKE CONCAT(p.opc, '%')
+    LEFT JOIN purchases i ON i.code = b.barcode
+    WHERE i.code IS NULL;
+    
+    INSERT IGNORE INTO purchases (code, datetime, product_id, user_id)
+    SELECT barcode, datetimev, product_id, _user_id FROM temp_new_barcodes;
+
+    INSERT IGNORE INTO `logs` (`datetime`, `substrate`, `user_id`, `count`, `hostname`, `module`) 
+    SELECT datetimev, barcode, _user_id, 1, hostname, 'advance' FROM temp_new_barcodes;
+    
+    SELECT COUNT(*) INTO uploaded FROM temp_new_barcodes;
+    
+    DROP TEMPORARY TABLE IF EXISTS temp_barcodes;
+    DROP TEMPORARY TABLE IF EXISTS temp_new_barcodes;
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `BulkDeleteInhouse`(IN `barcodes` LONGTEXT, IN `datetimev` VARCHAR(50), IN `_user_id` VARCHAR(50), IN `hostname` VARCHAR(50), IN `total` INT, OUT `deleted` INT)
+BEGIN
+
+CREATE TEMPORARY TABLE IF NOT EXISTS temp_barcodes (barcode VARCHAR(200));
+
+INSERT INTO temp_barcodes (barcode)
+SELECT DISTINCT TRIM(SUBSTRING_INDEX(SUBSTRING_INDEX(barcodes, '|', numbers.n), '|', -1))
+FROM (
+    SELECT 1 + units.i + tens.i + hundreds.i AS n 
+    FROM 
+        (SELECT 0 i UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 
+         UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) units,
+        (SELECT 0 i UNION SELECT 10 UNION SELECT 20 UNION SELECT 30 UNION SELECT 40 
+         UNION SELECT 50 UNION SELECT 60 UNION SELECT 70 UNION SELECT 80 UNION SELECT 90) tens,
+        (SELECT 0 i UNION SELECT 100 UNION SELECT 200 UNION SELECT 300 UNION SELECT 400 
+         UNION SELECT 500 UNION SELECT 600 UNION SELECT 700 UNION SELECT 800 UNION SELECT 900) hundreds
+    ORDER BY n
+) numbers
+WHERE n <= total;
+
+CREATE TEMPORARY TABLE temp_new_barcodes AS
+SELECT id, code 
+FROM (
+    SELECT ih.id, ih.code, ROW_NUMBER() OVER (PARTITION BY ih.code ORDER BY ih.id ASC) AS row_num
+    FROM inhouses ih
+    INNER JOIN temp_barcodes tb ON ih.code = tb.barcode
+) ranked
+WHERE row_num <= (SELECT COUNT(*) FROM temp_barcodes tb WHERE tb.barcode = ranked.code);
+
+DELETE FROM inhouses 
+WHERE id IN (SELECT id FROM temp_new_barcodes);
+
+COMMIT;
+
+INSERT INTO `logs` 
+    (`datetime`, `substrate`, `user_id`, `count`, `hostname`, `module`)
+SELECT 
+    datetimev, 
+    i.code, 
+    _user_id,
+    COUNT(*), 
+    hostname,
+    'bulk' 
+FROM temp_new_barcodes i 
+GROUP BY i.code;
+
+SELECT COUNT(*) INTO deleted FROM temp_new_barcodes;
+    
+DROP TEMPORARY TABLE IF EXISTS temp_barcodes;
+DROP TEMPORARY TABLE IF EXISTS temp_new_barcodes;
+
+END$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `BulkDeletePurchase`(IN `barcodes` LONGTEXT, IN `datetimev` VARCHAR(50), IN `_user_id` VARCHAR(50), IN `hostname` VARCHAR(50), IN `total` INT, OUT `deleted` INT)
+BEGIN
+
+CREATE TEMPORARY TABLE IF NOT EXISTS temp_barcodes (barcode VARCHAR(200));
+
+INSERT INTO temp_barcodes (barcode)
+SELECT DISTINCT TRIM(SUBSTRING_INDEX(SUBSTRING_INDEX(barcodes, '|', numbers.n), '|', -1))
+FROM (
+    SELECT 1 + units.i + tens.i + hundreds.i AS n 
+    FROM 
+        (SELECT 0 i UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 
+         UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) units,
+        (SELECT 0 i UNION SELECT 10 UNION SELECT 20 UNION SELECT 30 UNION SELECT 40 
+         UNION SELECT 50 UNION SELECT 60 UNION SELECT 70 UNION SELECT 80 UNION SELECT 90) tens,
+        (SELECT 0 i UNION SELECT 100 UNION SELECT 200 UNION SELECT 300 UNION SELECT 400 
+         UNION SELECT 500 UNION SELECT 600 UNION SELECT 700 UNION SELECT 800 UNION SELECT 900) hundreds
+    ORDER BY n
+) numbers
+WHERE n <= total;
+
+CREATE TEMPORARY TABLE temp_new_barcodes AS
+SELECT id, code 
+FROM (
+    SELECT ih.id, ih.code, ROW_NUMBER() OVER (PARTITION BY ih.code ORDER BY ih.id ASC) AS row_num
+    FROM purchases ih
+    INNER JOIN temp_barcodes tb ON ih.code = tb.barcode
+) ranked
+WHERE row_num <= (SELECT COUNT(*) FROM temp_barcodes tb WHERE tb.barcode = ranked.code);
+
+DELETE FROM purchases 
+WHERE id IN (SELECT id FROM temp_new_barcodes);
+
+COMMIT;
+
+INSERT INTO `logs` 
+    (`datetime`, `substrate`, `user_id`, `count`, `hostname`, `module`)
+SELECT 
+    datetimev, 
+    i.code, 
+    _user_id,
+    COUNT(*), 
+    hostname,
+    'bulk' 
+FROM temp_new_barcodes i 
+GROUP BY i.code;
+
+SELECT COUNT(*) INTO deleted FROM temp_new_barcodes;
+    
+DROP TEMPORARY TABLE IF EXISTS temp_barcodes;
+DROP TEMPORARY TABLE IF EXISTS temp_new_barcodes;
+
+END$$
+DELIMITER ;
